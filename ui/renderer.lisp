@@ -197,7 +197,7 @@
         (multiple-value-bind (x y width height)
             (multiple-value-call
                 #'view:viewport-dimensions
-              (view:slice-viewport-size
+              (view:movable-slice-size
                (tran:plane-world-transform scene)
                (gl:get-tex-level-parameter :texture-3d 0 :texture-width)
                (gl:get-tex-level-parameter :texture-3d 0 :texture-height)

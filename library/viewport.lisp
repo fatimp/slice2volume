@@ -2,10 +2,10 @@
   (:use #:cl)
   (:local-nicknames (#:tran #:slice2volume/transforms))
   (:export #:viewport-dimensions
-           #:slice-viewport-size))
+           #:movable-slice-size))
 (in-package :slice2volume/viewport)
 
-(serapeum:-> slice-viewport-size
+(serapeum:-> movable-slice-size
     (rtg-math.types:mat3
      alexandria:positive-fixnum
      alexandria:positive-fixnum
@@ -13,7 +13,7 @@
     (values alexandria:positive-fixnum
             alexandria:positive-fixnum
             &optional))
-(defun slice-viewport-size (transform width height depth)
+(defun movable-slice-size (transform width height depth)
   (let* ((transform (m3:*
                      (tran:diagonal3 (/ width  2.0)
                                      (/ height 2.0)

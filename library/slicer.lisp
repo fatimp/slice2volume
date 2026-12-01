@@ -59,7 +59,7 @@
   (multiple-value-bind (x-start y-start vp-width vp-height)
       (multiple-value-call
           #'view:viewport-dimensions
-        (view:slice-viewport-size
+        (view:movable-slice-size
          transform
          (array-dimension volume 2)
          (array-dimension volume 1)
