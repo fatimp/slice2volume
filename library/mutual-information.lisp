@@ -1,22 +1,26 @@
 (defpackage slice2volume/mutual-information
   (:use #:cl)
+  (:local-nicknames (#:norm #:slice2volume/normalize))
   (:export #:mutual-information))
 (in-package :slice2volume/mutual-information)
 
 (declaim (inline bin-index))
-(defun bin-index (v nbins)
-  (min
-   (floor (* v nbins))
-   ;; FIXME: the value 1.0 maps onto the last bin
-   (1- nbins)))
+(defun bin-index (v bin-size)
+  (let ((half-bin-size (/ bin-size 2)))
+    (multiple-value-bind (bin r)
+        (floor (- v half-bin-size) bin-size)
+      ;; Sometimes the remainder can be a tiny negative value due to
+      ;; FP arithmetic. So it's important to clamp it.
+      (values bin (- 1 (/ (norm:clamp r 0.0 1.0) bin-size))))))
 
-(serapeum:-> normalize ((simple-array (unsigned-byte 64) (* *)))
+(serapeum:-> normalize ((simple-array single-float (* *)))
              (values (or (simple-array single-float (* *)) null) &optional))
 (defun normalize (histogram)
   "Normalize a histogram. This function may return NIL if the
 histogramm is all-zero."
   (declare (optimize (speed 3)))
-  (let ((total (reduce #'+ (sb-ext:array-storage-vector histogram))))
+  (let ((total (reduce #'+ (sb-ext:array-storage-vector histogram)
+                       :initial-value 0.0)))
     (unless (zerop total)
       (let ((result (make-array (array-dimensions histogram)
                                 :element-type 'single-float)))
@@ -36,16 +40,32 @@ histogramm is all-zero."
                   (array-dimensions img2))
     (error "Images must be of the same dimensions"))
   (let ((histogram (make-array (list nbins nbins)
-                               :element-type '(unsigned-byte 64)
-                               :initial-element 0)))
+                               :element-type 'single-float
+                               :initial-element 0.0))
+        (bin-size (/ (float nbins))))
     (loop for i below (array-total-size img1) do
       (let ((v1 (row-major-aref img1 i))
             (v2 (row-major-aref img2 i)))
         (when (and (= v1 v1)
                    (= v2 v2)); No NaNs which means the images overlap
-          (let ((i1 (bin-index v1 nbins))
-                (i2 (bin-index v2 nbins)))
-            (incf (aref histogram i1 i2))))))
+          (serapeum:mvlet ((i1 α1 (bin-index v1 bin-size))
+                           (i2 α2 (bin-index v2 bin-size)))
+            (let ((β1 (- 1 α1))
+                  (β2 (- 1 α2))
+                  (j1 (1+ i1))
+                  (j2 (1+ i2)))
+              (when (array-in-bounds-p histogram i1 i2)
+                (incf (aref histogram i1 i2)
+                      (* α1 α2)))
+              (when (array-in-bounds-p histogram i1 j2)
+                (incf (aref histogram i1 j2)
+                      (* α1 β2)))
+              (when (array-in-bounds-p histogram j1 i2)
+                (incf (aref histogram j1 i2)
+                      (* β1 α2)))
+              (when (array-in-bounds-p histogram j1 j2)
+                (incf (aref histogram j1 j2)
+                      (* β1 β2))))))))
     (normalize histogram)))
 
 (serapeum:-> sum-row ((simple-array single-float (* *))
@@ -67,7 +87,7 @@ histogramm is all-zero."
         single-float))
 
 (serapeum:-> info ((single-float 0.0 1.0))
-             (values single-float &optional))
+             (values (single-float 0.0) &optional))
 (declaim (inline info))
 (defun info (p)
   (if (zerop p) 0.0
@@ -76,7 +96,7 @@ histogramm is all-zero."
 (serapeum:-> mutual-information ((simple-array single-float (* *))
                                  (simple-array single-float (* *))
                                  alexandria:positive-fixnum)
-             (values single-float &optional))
+             (values (single-float 0.0) &optional))
 (defun mutual-information (img1 img2 nbins)
   (declare (optimize (speed 3)))
   (let ((hist (joint-histogram img1 img2 nbins)))
@@ -90,6 +110,6 @@ histogramm is all-zero."
               (j  (loop for i below (array-total-size hist)
                         sum (info (row-major-aref hist i))
                         single-float)))
-          (/ (+ m1 m2) j))
+          (+ m1 m2 (- j)))
         ;; Images do not overlap, return minimal possible MI
-        1.0)))
+        0.0)))

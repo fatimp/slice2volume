@@ -15,6 +15,7 @@
                  :cl-conspack
                  :cl-optim
                  :cl-fftw
+                 :approx
                  :slice2volume/loaders
                  :slice2volume/transforms
                  :slice2volume/viewport
