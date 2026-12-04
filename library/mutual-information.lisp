@@ -1,5 +1,6 @@
 (defpackage slice2volume/mutual-information
   (:use #:cl)
+  (:local-nicknames (#:norm #:slice2volume/normalize))
   (:export #:mutual-information))
 (in-package :slice2volume/mutual-information)
 
@@ -8,7 +9,9 @@
   (let ((half-bin-size (/ bin-size 2)))
     (multiple-value-bind (bin r)
         (floor (- v half-bin-size) bin-size)
-      (values bin (- 1 (/ r bin-size))))))
+      ;; Sometimes the remainder can be a tiny negative value due to
+      ;; FP arithmetic. So it's important to clamp it.
+      (values bin (- 1 (/ (norm:clamp r 0.0 1.0) bin-size))))))
 
 (serapeum:-> normalize ((simple-array single-float (* *)))
              (values (or (simple-array single-float (* *)) null) &optional))
@@ -84,7 +87,7 @@ histogramm is all-zero."
         single-float))
 
 (serapeum:-> info ((single-float 0.0 1.0))
-             (values single-float &optional))
+             (values (single-float 0.0) &optional))
 (declaim (inline info))
 (defun info (p)
   (if (zerop p) 0.0
@@ -93,7 +96,7 @@ histogramm is all-zero."
 (serapeum:-> mutual-information ((simple-array single-float (* *))
                                  (simple-array single-float (* *))
                                  alexandria:positive-fixnum)
-             (values single-float &optional))
+             (values (single-float 0.0) &optional))
 (defun mutual-information (img1 img2 nbins)
   (declare (optimize (speed 3)))
   (let ((hist (joint-histogram img1 img2 nbins)))
@@ -109,4 +112,4 @@ histogramm is all-zero."
                         single-float)))
           (+ m1 m2 (- j)))
         ;; Images do not overlap, return minimal possible MI
-        1.0)))
+        0.0)))
