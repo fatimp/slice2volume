@@ -17,3 +17,4 @@ ql parse-float
 ql log4cl
 github shamazmazum/cl-fftw :tag v0.3
 github conspack/cl-conspack
+github shamazmazum/approx
