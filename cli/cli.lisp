@@ -64,7 +64,7 @@
             :short       #\t
             :fn          (float-parser 'double-float)
             :description "Parameter variance tolerance")
-    (option :xstol       "FTOL"
+    (option :ftol        "FTOL"
             :long        "ftol"
             :short       #\T
             :fn          (float-parser 'double-float)
