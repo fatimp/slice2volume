@@ -89,6 +89,13 @@
     array))
 
 ;; TIFF
+#+(and darwin arm64)
+(defun tiff::%get-field (handle tag ptr)
+  (cffi:foreign-funcall-varargs
+   "TIFFGetField" (:pointer handle :uint32 tag)
+   :pointer ptr
+   :boolean))
+
 (serapeum:defconstructor tiff-dimensions
   (width  (unsigned-byte 32))
   (height (unsigned-byte 32))

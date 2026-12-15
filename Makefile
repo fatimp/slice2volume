@@ -2,12 +2,9 @@
 # dependencies; `make setup` runs it again.
 
 QLOT     := $(shell command -v qlot || echo $(HOME)/.qlot/bin/qlot)
-RUN_LISP := "$(QLOT)" exec sbcl --noinform --non-interactive
+HEAP     ?= 8GB
+RUN_LISP := "$(QLOT)" exec sbcl --dynamic-space-size $(HEAP) --noinform --non-interactive
 
-# macOS: Homebrew's headers and libraries are outside the default search
-# paths, and two dependencies (cl-libtiff, entzauberte-matrices) only know
-# Linux library names. Point the C compiler and CFFI at Homebrew, and give
-# those two libraries their Linux names.
 ifeq ($(shell uname -s),Darwin)
 BREW := $(shell brew --prefix 2>/dev/null)
 ifeq ($(BREW),)
