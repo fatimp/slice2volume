@@ -1,1 +1,5 @@
 /.qlot/
+/.roswell/
+/.lib/
+/cli/slice2volume-cli
+/ui/slice2volume-ui
