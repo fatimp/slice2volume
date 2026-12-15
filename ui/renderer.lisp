@@ -166,8 +166,9 @@
     (declare (ignore ctx))
     (gl:clear :color-buffer-bit)
     (let* ((overlappedp (renderer-options-draw-overlapped-p options))
-           (area-width  (gtk4:widget-width  area))
-           (area-height (gtk4:widget-height area))
+           (scale-factor (gtk4:widget-scale-factor area))
+           (area-width  (* (gtk4:widget-width  area) scale-factor))
+           (area-height (* (gtk4:widget-height area) scale-factor))
            (%area-width (floor area-width (if overlappedp 1 2))))
       (if overlappedp
           (gl:enable  :blend)
@@ -251,7 +252,7 @@
   (let ((area    (gtk4:make-gl-area))
         (context (make-context)))
     (setf (gtk4:gl-area-allowed-apis area) 1) ; OpenGL Only
-    (gir:invoke (area "set_required_version") 4 2)
+    (gir:invoke (area "set_required_version") 3 3)
     (gtk4:connect area "realize"   (make-realize-handler   context))
     (gtk4:connect area "unrealize" (make-unrealize-handler context))
     (gtk4:connect area "render"    (make-draw-handler      context scene options))
