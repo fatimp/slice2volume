@@ -1,6 +1,8 @@
 (defpackage slice2volume/normalize
   (:use #:cl)
   (:export #:normalize-image
+           #:clip-range
+           #:brightness
            #:clamp))
 (in-package :slice2volume/normalize)
 
@@ -27,15 +29,15 @@
       (incf (aref histogram (row-major-aref image i))))
     (scan-vector histogram)))
 
-(serapeum:-> image-intensity-bounds ((simple-array (unsigned-byte 8)) single-float)
+(serapeum:-> clip-range ((simple-array (unsigned-byte 8)) single-float)
              (values (unsigned-byte 8) (unsigned-byte 8) &optional))
-(defun image-intensity-bounds (image threshold)
+(defun clip-range (image clip-ratio)
   (declare (optimize (speed 3)
                      (space 2)))
   (let* ((cdf  (image-cdf image))
          (size (array-total-size image))
-         (min  (ceiling (* size      threshold)))
-         (max  (floor   (* size (- 1 threshold)))))
+         (min  (ceiling (* size      clip-ratio)))
+         (max  (floor   (* size (- 1 clip-ratio)))))
     (declare (type (unsigned-byte 64) min max))
     (values
      (or
@@ -53,17 +55,22 @@
 (defun clamp (x min max)
   (min (max x min) max))
 
+(serapeum:-> brightness ((unsigned-byte 8) (unsigned-byte 8) (unsigned-byte 8))
+             (values single-float &optional))
+(declaim (inline brightness))
+(defun brightness (lo hi v)
+  (/ (- (clamp v lo hi) lo)
+     (float (- hi lo))))
+
 (serapeum:-> normalize-image ((simple-array (unsigned-byte 8)) single-float)
              (values (simple-array single-float) &optional))
-(defun normalize-image (image threshold)
+(defun normalize-image (image clip-ratio)
   (declare (optimize (speed 3)))
   (let ((result (make-array (array-dimensions image)
                             :element-type 'single-float)))
     (multiple-value-bind (min max)
-        (image-intensity-bounds image threshold)
-      (loop with div = (float (- max min))
-            for i below (array-total-size image)
-            for v = (clamp (row-major-aref image i) min max) do
-              (setf (row-major-aref result i)
-                    (/ (- v min) div))))
+        (clip-range image clip-ratio)
+      (loop for i below (array-total-size image) do
+        (setf (row-major-aref result i)
+              (brightness min max (row-major-aref image i)))))
     result))

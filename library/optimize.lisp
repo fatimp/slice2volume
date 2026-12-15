@@ -82,7 +82,8 @@
              (values (simple-array single-float (* *)) &optional)))
 
 (serapeum:-> register-slice ((simple-array single-float (* *))
-                             (simple-array single-float (* * *))
+                             (simple-array (unsigned-byte 8) (* * *))
+                             (unsigned-byte 8) (unsigned-byte 8)
                              tran:trans-param &key
                              (:nbins          alexandria:positive-fixnum)
                              (:max-iterations alexandria:positive-fixnum)
@@ -96,7 +97,7 @@
              (values tran:trans-param
                      double-float double-float
                      alexandria:positive-fixnum &optional))
-(defun register-slice (slice volume initial-guess
+(defun register-slice (slice volume lo hi initial-guess
                        &key
                          (nbins          15)
                          (max-iterations 1000)
@@ -114,7 +115,7 @@
                (let* ((%slice (funcall
                                preprocessor
                                (slice:slice
-                                volume height width
+                                volume lo hi height width
                                 (tran:plane-world-transform params))))
                       (mi (* (mi:mutual-information slice %slice nbins)
                              (bind-ψ (tran:trans-param-ψ params)))))

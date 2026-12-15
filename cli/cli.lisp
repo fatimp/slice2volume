@@ -109,16 +109,15 @@
          (fixed  (norm:normalize-image
                   (load:load-slice  (pathname fixed))
                   clip-ratio))
-         (moving (norm:normalize-image
-                  (load:load-volume (pathname moving))
-                  clip-ratio))
+         (moving (load:load-volume (pathname moving)))
+         (bounds (multiple-value-list (norm:clip-range moving clip-ratio)))
          (initial (tran:load-trans-param initial)))
 
     (log:config (if verbose :debug :info))
     (multiple-value-bind (transform initial-cost final-cost steps)
         (flet ((preprocess (image)
                  (blur:gaussian-blur image σ)))
-          (opt:register-slice fixed moving initial
+          (opt:register-slice fixed moving (first bounds) (second bounds) initial
                               :nbins          nbins
                               :max-iterations max-iter
                               :ftol           ftol
