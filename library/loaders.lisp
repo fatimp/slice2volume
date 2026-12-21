@@ -110,7 +110,7 @@
         (if depth (tiff-dimensions width height depth))))))
 
 (serapeum:-> read-tiff-slice (tiff:tiff-handle unsigned-byte unsigned-byte)
-             (values (simple-array (unsigned-byte 8) (* *)) &optional))
+             (values (image 2) &optional))
 (defun read-tiff-slice (handle width height)
   (rgba-intensities
    (tiff:read-rgba-image-oriented handle width height :topleft)))
@@ -134,15 +134,13 @@
              (height (tiff-dimensions-height dimensions))
              (image (make-array (list depth height width)
                                 :element-type '(unsigned-byte 8))))
-        (tiff:set-directory tiff 0)
-        (loop for i below depth
-              for slice = (read-tiff-slice tiff width height)
-              do (loop with idx = (array-row-major-index image i 0 0)
-                       for j below (array-total-size slice) do
-                         (setf (row-major-aref image (+ idx j))
-                               (row-major-aref slice j)))
-                   (tiff:read-directory tiff))
-        image))))
+        (lparallel:pdotimes (z depth image)
+          (tiff:with-open-tiff (handle name :input)
+            (tiff:set-directory handle z)
+            (replace (sb-ext:array-storage-vector image)
+                     (sb-ext:array-storage-vector
+                      (read-tiff-slice handle width height))
+                     :start1 (* z height width))))))))
 
 ;; General loader functions
 (serapeum:defconstructor loader

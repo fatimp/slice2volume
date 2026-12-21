@@ -147,6 +147,8 @@
 (gtk4:define-application (:name slice2volume :id "org.fatimp.slice2volume")
   (gtk4:define-main-window (window (gtk4:make-application-window
                                     :application gtk4:*application*))
+    (unless lparallel:*kernel*
+      (setq lparallel:*kernel* (lparallel:make-kernel 8)))
     (setf (gtk4:window-title window) "Slice2Volume")
     ;; KLUDGE: this setter is broken in cl-gtk4, so use gir directly
     (gir:invoke (window "set_size_request") 1200 700)

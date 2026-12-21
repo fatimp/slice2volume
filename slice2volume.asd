@@ -8,6 +8,7 @@
     :class :package-inferred-system
     :depends-on (:serapeum
                  :alexandria
+                 :lparallel
                  :numpy-npy
                  :cl-libtiff
                  :rtg-math

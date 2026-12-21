@@ -90,6 +90,8 @@
 (defun slice2volume ()
   (sb-ext:disable-debugger)
   (sb-int:set-floating-point-modes :traps nil)
+  (unless lparallel:*kernel*
+    (setq lparallel:*kernel* (lparallel:make-kernel 8)))
   (let* ((argv (parse-args))
          (fixed      (%assoc :fixed      argv))
          (moving     (%assoc :moving     argv))
