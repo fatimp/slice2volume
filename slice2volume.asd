@@ -8,6 +8,7 @@
     :class :package-inferred-system
     :depends-on (:serapeum
                  :alexandria
+                 :lparallel
                  :numpy-npy
                  :cl-libtiff
                  :rtg-math
@@ -15,6 +16,7 @@
                  :cl-conspack
                  :cl-optim
                  :cl-fftw
+                 :slice2volume/parallel
                  :slice2volume/loaders
                  :slice2volume/transforms
                  :slice2volume/viewport

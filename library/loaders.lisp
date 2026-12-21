@@ -1,6 +1,7 @@
 (defpackage slice2volume/loaders
   (:use #:cl)
   (:local-nicknames (#:tiff #:cl-libtiff))
+  (:import-from #:slice2volume/parallel #:with-workers)
   (:export
    ;; Conditions
    #:loader-error
@@ -96,6 +97,9 @@
    :pointer ptr
    :boolean))
 
+(defconstant +orientation+ 274)
+(defconstant +tile-width+  322)
+
 (serapeum:defconstructor tiff-dimensions
   (width  (unsigned-byte 32))
   (height (unsigned-byte 32))
@@ -116,11 +120,31 @@
       (let ((depth (%go 0)))
         (if depth (tiff-dimensions width height depth))))))
 
+(serapeum:-> gray8-p (tiff:tiff-handle)
+             (values boolean &optional))
+(defun gray8-p (tiff)
+  (and (eql (tiff:bits-per-sample   tiff) 8)
+       (eql (tiff:samples-per-pixel tiff) 1)
+       (eql (tiff::photometric      tiff) :min-is-black)
+       (member (tiff::read-tag-u16 tiff +orientation+) '(nil 1))
+       (null   (tiff::read-tag-u32 tiff +tile-width+))))
+
+(serapeum:-> read-gray-slice (tiff:tiff-handle unsigned-byte unsigned-byte)
+             (values (image 2) &optional))
+(defun read-gray-slice (handle width height)
+  (let ((slice (make-array (list height width) :element-type '(unsigned-byte 8)))
+        (row   (make-array width               :element-type '(unsigned-byte 8))))
+    (dotimes (y height slice)
+      (tiff:read-scanline handle row y 0)
+      (replace (sb-ext:array-storage-vector slice) row :start1 (* y width)))))
+
 (serapeum:-> read-tiff-slice (tiff:tiff-handle unsigned-byte unsigned-byte)
-             (values (simple-array (unsigned-byte 8) (* *)) &optional))
+             (values (image 2) &optional))
 (defun read-tiff-slice (handle width height)
-  (rgba-intensities
-   (tiff:read-rgba-image-oriented handle width height :topleft)))
+  (if (gray8-p handle)
+      (read-gray-slice handle width height)
+      (rgba-intensities
+       (tiff:read-rgba-image-oriented handle width height :topleft))))
 
 (declaim (ftype slice-loader tiff-slice-loader))
 (defun tiff-slice-loader (pathname)
@@ -141,15 +165,14 @@
              (height (tiff-dimensions-height dimensions))
              (image (make-array (list depth height width)
                                 :element-type '(unsigned-byte 8))))
-        (tiff:set-directory tiff 0)
-        (loop for i below depth
-              for slice = (read-tiff-slice tiff width height)
-              do (loop with idx = (array-row-major-index image i 0 0)
-                       for j below (array-total-size slice) do
-                         (setf (row-major-aref image (+ idx j))
-                               (row-major-aref slice j)))
-                   (tiff:read-directory tiff))
-        image))))
+        (with-workers
+          (lparallel:pdotimes (z depth image)
+            (tiff:with-open-tiff (tiff name :input)
+              (tiff:set-directory tiff z)
+              (replace (sb-ext:array-storage-vector image)
+                       (sb-ext:array-storage-vector
+                        (read-tiff-slice tiff width height))
+                       :start1 (* z height width)))))))))
 
 ;; General loader functions
 (serapeum:defconstructor loader
@@ -201,6 +224,7 @@
 (serapeum:-> load-volume (pathname)
              (values (or (image 3) null) &optional))
 (defun load-volume (pathname)
+  (sb-ext:gc :full t)
   (let ((loader (find (pathname-type pathname)
                       (loaders :volume)
                       :test (lambda (x y)

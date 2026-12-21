@@ -6,6 +6,7 @@ github cbaggers/varjo
 github shamazmazum/numpy-npy :tag v0.4
 github shamazmazum/cl-libtiff :tag v0.1
 ql alexandria
+ql lparallel
 ql float-features
 asdf 3.3.7
 github shamazmazum/cl-optim :tag v0.5.1
