@@ -1,7 +1,7 @@
 (in-package :slice2volume/tests)
 
 (defun run-tests (&optional CIp)
-  (let ((*num-trials* (if CIp 10 *num-trials*)))
+  (let ((*num-trials* (if CIp 20 300)))
     (every #'identity
            (mapcar (lambda (suite)
                      (let ((status (run suite)))
@@ -90,7 +90,6 @@
   (lambda ()
     (+ min (random (- max min)))))
 
-;; MI bounds are as tight as possible. Some of them are too small IMHO
 (in-suite mi)
 (test mi-noise
   (for-all ((seed  (gen-integer      :min 0   :max 1000000))
@@ -99,7 +98,10 @@
                     (make-noise size 0.0 seed)
                     0.02))
            (noise2 (add-noise noise1 0.05)))
-      (is (> (mi:mutual-information noise1 noise2 15) 1.5)))))
+      (is (approx:approxp
+           (mi:mutual-information noise1 noise1 15)
+           (mi:mutual-information noise1 noise2 15)
+           :rtol 0.2)))))
 
 (test mi-gamma-correction
   (for-all ((seed  (gen-integer      :min 0   :max 1000000))
@@ -109,21 +111,42 @@
                    (make-noise size 0.0 seed)
                    0.02))
            (corrected (gamma-correction noise gamma)))
-      (is (> (mi:mutual-information noise corrected 15) 1.6)))))
+      (is (approx:approxp
+           (mi:mutual-information noise noise     15)
+           (mi:mutual-information noise corrected 15)
+           :rtol 0.05)))))
 
 (test mi-shift
-  (for-all ((seed  (gen-integer      :min 0   :max 1000000))
-            (size  (gen-integer      :min 800 :max 2500))
-            (shift (gen-single-float :min 0.0 :max 0.01)))
-    (let* ((noise1 (norm:normalize-image
-                    (make-noise size 0.0 seed)
-                    0.02))
-           (noise2 (norm:normalize-image
-                    (make-noise size shift seed)
-                    0.02)))
-      (is (> (mi:mutual-information noise1 noise2 15) 1.2)))))
+  (for-all ((seed   (gen-integer      :min 0   :max 1000000))
+            (size   (gen-integer      :min 800 :max 2500))
+            (shift1 (gen-single-float :min 0.0 :max 0.05))
+            (shift2 (gen-single-float :min 0.0 :max 0.05)))
+    (let ((noise1 (norm:normalize-image
+                   (make-noise size 0.0 seed)
+                   0.02))
+          (noise2 (norm:normalize-image
+                   (make-noise size shift1 seed)
+                   0.02))
+          (noise3 (norm:normalize-image
+                   (make-noise size (+ shift1 shift2) seed)
+                   0.02)))
+      (is (<= (mi:mutual-information noise1 noise3 15)
+              (mi:mutual-information noise1 noise2 15))))))
 
 (test mi-range
+  (for-all ((seed1 (gen-integer :min 0   :max 1000000))
+            (seed2 (gen-integer :min 0   :max 1000000)
+                   (/= seed1 seed2))
+            (size  (gen-integer :min 800 :max 2500)))
+    (let* ((noise1 (norm:normalize-image
+                    (make-noise size 0.0 seed1)
+                    0.02))
+           (noise2 (norm:normalize-image
+                    (make-noise size 0.0 seed2)
+                    0.02)))
+      (is (< (mi:mutual-information noise1 noise2 15) 0.025)))))
+
+(test mi-commutative
   (for-all ((seed1 (gen-integer :min 0   :max 1000000))
             (seed2 (gen-integer :min 0   :max 1000000))
             (size  (gen-integer :min 800 :max 2500)))
@@ -133,8 +156,10 @@
            (noise2 (norm:normalize-image
                     (make-noise size 0.0 seed2)
                     0.02)))
-      (is (< (mi:mutual-information noise1 noise2 15) 1.05))
-      (is (> (mi:mutual-information noise1 noise1 15) (- 2 1f-4))))))
+      (is (approx:approxp
+           (mi:mutual-information noise1 noise2 15)
+           (mi:mutual-information noise2 noise1 15)
+           :rtol 0.05)))))
 
 (test mi-inv
   (for-all ((seed (gen-integer :min 0   :max 1000000))
@@ -143,14 +168,19 @@
                    (make-noise size 0.0 seed)
                    0.02))
            (invert (invert-color noise)))
-      (is (> (mi:mutual-information noise invert 15) 1.9)))))
+      (is (approx:approxp
+           (mi:mutual-information noise noise  15)
+           (mi:mutual-information noise invert 15))))))
 
 (test mi-add
   (for-all ((seed  (gen-integer      :min 0    :max 1000000))
             (size  (gen-integer      :min 800  :max 2500))
             (const (gen-single-float :min -0.1 :max +0.1)))
-    (let* ((noise (norm:normalize-image
-                   (make-noise size 0.0 seed)
-                   0.02))
-           (%noise (add-constant noise const)))
-      (is (> (mi:mutual-information noise %noise 15) 1.5)))))
+    (let* ((noise1 (norm:normalize-image
+                    (make-noise size 0.0 seed)
+                    0.02))
+           (noise2 (add-constant noise1 const)))
+      (is (approx:approxp
+           (mi:mutual-information noise1 noise1 15)
+           (mi:mutual-information noise1 noise2 15)
+           :rtol 0.05)))))
