@@ -43,10 +43,11 @@ setup_arch() {
 setup_debian() {
     echo "==> Installing apt packages"
     sudo apt-get update
-    sudo apt-get install -y sbcl git curl build-essential libssl-dev \
+    sudo apt-get install -y sbcl git curl bzip2 build-essential libssl-dev \
         libfftw3-double3 libfftw3-single3 libopenblas-openmp-dev liblapacke-dev \
         gir1.2-gtk-4.0 libgirepository-1.0-1
 
+    install_sbcl
     install_qlot
 
     echo "==> Installing the project's Lisp libraries"
@@ -63,6 +64,22 @@ install_qlot() {
     installer=$(curl -fsSL https://qlot.tech/installer)
     printf '%s\n' "$installer" | QLOT_BIN_DIR="$HOME/.qlot/bin" sh
 }
+
+install_sbcl() (
+    version=$(sbcl --version | cut -d' ' -f2)
+    if [ "$(printf '%s\n' 2.6.1 "$version" | sort -V | head -1)" = 2.6.1 ]; then
+        echo "==> SBCL $version is new enough"
+        exit
+    fi
+    echo "==> SBCL $version is too old for cl-fftw (needs 2.6.1), installing 2.6.11 into /usr/local"
+    release=sbcl-2.6.11-x86-64-linux
+    cd "$(mktemp -d)"
+    curl -fsSL "https://downloads.sourceforge.net/project/sbcl/sbcl/2.6.11/$release-binary.tar.bz2" | bunzip2 > "$release.tar"
+    echo "3ab3d1e445674b19f312c040181f626427cb3f12418511bb933b966c01e830db  $release.tar" | sha256sum -c -
+    tar xf "$release.tar"
+    cd "$release"
+    sudo sh install.sh
+)
 
 fail() {
     echo "setup.sh: $*" >&2
