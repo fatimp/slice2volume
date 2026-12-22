@@ -1,7 +1,7 @@
 (in-package :slice2volume/ui)
 
-(deftype slice-gpu-uploader  () '(function ((load:image 2)) (values &optional)))
-(deftype volume-gpu-uploader () '(function ((load:image 3)) (values &optional)))
+(deftype slice-gpu-uploader  () '(function ((io:image 2)) (values &optional)))
+(deftype volume-gpu-uploader () '(function ((io:image 3)) (values &optional)))
 
 (defstruct context
   (slice-program  -1 :type fixnum)
@@ -67,7 +67,7 @@
              (values slice-gpu-uploader &optional))
 (defun make-slice-uploader (area context)
   (lambda (slice)
-    (declare (type (load:image 2) slice))
+    (declare (type (io:image 2) slice))
     (gtk4:gl-area-make-current area)
     ;; Delete an old texture if any
     (when (slice-loaded-p context)
@@ -85,7 +85,7 @@
              (values volume-gpu-uploader &optional))
 (defun make-volume-uploader (area context)
   (lambda (volume)
-    (declare (type (load:image 3) volume))
+    (declare (type (io:image 3) volume))
     (let ((volume (maybe-downsample-3d volume (context-texture-3d-size context))))
       (gtk4:gl-area-make-current area)
       ;; Delete an old texture if any

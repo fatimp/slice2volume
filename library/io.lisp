@@ -1,4 +1,4 @@
-(defpackage slice2volume/loaders
+(defpackage slice2volume/io
   (:use #:cl)
   (:local-nicknames (#:tiff #:cl-libtiff))
   (:export
@@ -16,7 +16,7 @@
    #:loaders
    #:load-volume
    #:load-slice))
-(in-package :slice2volume/loaders)
+(in-package :slice2volume/io)
 
 (define-condition loader-error (error)
   ((slicep       :reader  loader-error-slice-p
@@ -212,3 +212,31 @@
                       :key  #'loader-types)))
     (when loader
       (funcall (loader-slice loader) pathname))))
+
+#|
+(serapeum:-> write-tiff ((simple-array (unsigned-byte 8) 3)
+                         (or pathname string))
+             (values &optional))
+(defun write-tiff (image name)
+  (declare (optimize (speed 3)))
+  (tiff:with-open-tiff (tiff name :output-bigtiff)
+    (let ((depth  (array-dimension image 0))
+          (height (array-dimension image 1))
+          (width  (array-dimension image 2)))
+      (loop for i below depth do
+        (setf (tiff:width  tiff) width
+              (tiff:height tiff) height
+              
+              (tiff:bits-per-sample   tiff) 8
+              (tiff:samples-per-pixel tiff) 1
+              (tiff:photometric       tiff) :min-is-black)
+        (let ((scanline (make-array (tiff:scanline-size tiff)
+                                    :element-type '(unsigned-byte 8))))
+          (loop for j below height
+                for idx = (array-row-major-index image i j 0) do
+                  (replace scanline (sb-ext:array-storage-vector image)
+                           :start2 idx)
+                  (tiff:write-scanline tiff scanline j 0)))
+        (tiff:write-directory tiff))))
+  (values))
+|#

@@ -1,26 +1,26 @@
 (in-package :slice2volume/ui)
 
-(serapeum:-> add-filters-to-file-chooser-dialog (gir::object-instance load:loader-type)
+(serapeum:-> add-filters-to-file-chooser-dialog (gir::object-instance io:loader-type)
              (values &optional))
 (defun add-filters-to-file-chooser-dialog (dialog type)
-  (let ((loaders (load:loaders type)))
+  (let ((loaders (io:loaders type)))
     (when (cdr loaders)
       (loop with filter = (gtk4:make-file-filter)
             for loader in loaders do
-              (loop for type in (load:loader-types loader) do
+              (loop for type in (io:loader-types loader) do
                 (gtk4:file-filter-add-suffix filter type))
             finally
                (setf (gtk4:file-filter-name filter) "All supported formats")
                (gtk4:file-chooser-add-filter dialog filter)))
     (loop for loader in loaders
           for filter = (gtk4:make-file-filter) do
-            (loop for type in (load:loader-types loader) do
+            (loop for type in (io:loader-types loader) do
               (gtk4:file-filter-add-suffix filter type))
-            (setf (gtk4:file-filter-name filter) (load:loader-description loader))
+            (setf (gtk4:file-filter-name filter) (io:loader-description loader))
             (gtk4:file-chooser-add-filter dialog filter)))
   (values))
 
-(deftype dialog-type () '(or (eql :trans) load:loader-type))
+(deftype dialog-type () '(or (eql :trans) io:loader-type))
 
 (serapeum:-> file-chooser-dialog/load
     (gir::object-instance dialog-type
@@ -41,7 +41,7 @@
          (gtk4:file-filter-add-suffix filter "trans")
          (setf (gtk4:file-filter-name filter) "Transform parameters (*.trans)")
          (gtk4:file-chooser-add-filter dialog filter)))
-      ((typep type 'load:loader-type)
+      ((typep type 'io:loader-type)
        (add-filters-to-file-chooser-dialog dialog type)))
     (gtk4:connect
      dialog "response"
@@ -253,7 +253,7 @@
           window :volume
           (lambda (pathname)
             (handler-case
-                (let ((volume (load:load-volume pathname)))
+                (let ((volume (io:load-volume pathname)))
                   (when volume
                     (setf (gtk4:label-text volume-label)
                           (format nil "Volume ~a.~a loaded"
@@ -271,7 +271,7 @@
           window :slice
           (lambda (pathname)
             (handler-case
-                (let ((slice (load:load-slice pathname)))
+                (let ((slice (io:load-slice pathname)))
                   (when slice
                     (setf (gtk4:label-text slice-label)
                           (format nil "Slice ~a.~a loaded"

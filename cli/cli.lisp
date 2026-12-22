@@ -107,10 +107,10 @@
          (verbose    (%assoc :verbose    argv))
 
          (fixed  (norm:normalize-image
-                  (load:load-slice  (pathname fixed))
+                  (io:load-slice  (pathname fixed))
                   clip-ratio))
          (moving (norm:normalize-image
-                  (load:load-volume (pathname moving))
+                  (io:load-volume (pathname moving))
                   clip-ratio))
          (initial (tran:load-trans-param initial)))
 
