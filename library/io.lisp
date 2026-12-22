@@ -3,7 +3,7 @@
   (:local-nicknames (#:tiff #:cl-libtiff))
   (:export
    ;; Conditions
-   #:loader-error
+   #:io-error
    ;; Types
    #:image
    #:slice-writer
@@ -20,14 +20,15 @@
    #:load-slice))
 (in-package :slice2volume/io)
 
-(define-condition loader-error (error)
-  ((slicep       :reader  loader-error-slice-p
+(define-condition io-error (error)
+  ((slicep       :reader  io-error-slice-p
                  :initarg :slicep)
-   (dimensions   :reader  loader-error-dimensions
+   (dimensions   :reader  io-error-dimensions
                  :initarg :dimensions)
-   (element-type :reader  loader-error-element-type
+   (element-type :reader  io-error-element-type
                  :initarg :element-type))
-  (:documentation "Signalled when a loaded image has wrong dimensions and/or element-type.")
+  (:documentation "Signalled when an image participating in IO
+operation has wrong dimensions and/or element-type.")
   (:report
    (lambda (c s)
      (format s
@@ -35,9 +36,9 @@
                 'string
                 "Wrong array with dimensions ~a and element type ~a.~%"
                 "Should be a ~d-dimensional array of dtype='uint8'")
-             (loader-error-dimensions   c)
-             (loader-error-element-type c)
-             (if (loader-error-slice-p  c)
+             (io-error-dimensions   c)
+             (io-error-element-type c)
+             (if (io-error-slice-p  c)
                  2 3)))))
 
 (deftype image (n) `(simple-array (unsigned-byte 8) ,n))
@@ -74,7 +75,7 @@
     (unless (and (= (array-rank array) 2)
                  (equalp (array-element-type array)
                          '(unsigned-byte 8)))
-      (error 'loader-error
+      (error 'io-error
              :slicep       t
              :dimensions   (array-dimensions array)
              :element-type (array-element-type array)))
@@ -87,11 +88,16 @@
     (unless (and (= (array-rank array) 3)
                  (equalp (array-element-type array)
                          '(unsigned-byte 8)))
-      (error 'loader-error
+      (error 'io-error
              :slicep       nil
              :dimensions   (array-dimensions array)
              :element-type (array-element-type array)))
     array))
+
+(declaim (ftype slice-writer numpy-slice-writer))
+(defun numpy-slice-writer (image pathname)
+  (numpy-npy:store-array image pathname)
+  (values))
 
 ;; TIFF
 (serapeum:defconstructor tiff-dimensions
@@ -149,6 +155,26 @@
                    (tiff:read-directory tiff))
         image))))
 
+(declaim (ftype slice-writer tiff-slice-writer))
+(defun tiff-slice-writer (image pathname)
+  (declare (optimize (speed 3)))
+  (let ((height (array-dimension image 0))
+        (width  (array-dimension image 1)))
+    (tiff:with-open-tiff (tiff pathname :output)
+      (setf (tiff:width             tiff) width
+            (tiff:height            tiff) height
+            (tiff:bits-per-sample   tiff) 8
+            (tiff:samples-per-pixel tiff) 1
+            (tiff:photometric       tiff) :min-is-black)
+      (let ((scanline (make-array (tiff:scanline-size tiff)
+                                  :element-type '(unsigned-byte 8))))
+        (loop for i below height
+              for idx = (array-row-major-index image i 0) do
+                (replace scanline (sb-ext:array-storage-vector image)
+                         :start2 idx)
+                (tiff:write-scanline tiff scanline i 0)))))
+  (values))
+
 ;; General IO functions
 (serapeum:defconstructor io
   (types       list)
@@ -160,12 +186,12 @@
 (defparameter *ios*
   (list (io '("npy")
             "Numpy array format"
-            nil
+            #'numpy-slice-writer
             #'numpy-slice-loader
             #'numpy-volume-loader)
         (io '("tif" "tiff")
             "TIFF image format"
-            nil
+            #'tiff-slice-writer
             #'tiff-slice-loader
             #'tiff-volume-loader)))
 
@@ -190,6 +216,13 @@
      (null (io-load-volume io)))
    *ios*))
 
+(serapeum:-> slice-writers () (values list &optional))
+(defun slice-writers ()
+  (remove-if
+   (lambda (io)
+     (null (io-write-slice io)))
+   *ios*))
+
 (serapeum:-> load-volume (pathname)
              (values (or (image 3) null) &optional))
 (defun load-volume (pathname)
@@ -212,30 +245,14 @@
     (when loader
       (funcall (io-load-slice loader) pathname))))
 
-#|
-(serapeum:-> write-tiff ((simple-array (unsigned-byte 8) 3)
-                         (or pathname string))
-             (values &optional))
-(defun write-tiff (image name)
-  (declare (optimize (speed 3)))
-  (tiff:with-open-tiff (tiff name :output-bigtiff)
-    (let ((depth  (array-dimension image 0))
-          (height (array-dimension image 1))
-          (width  (array-dimension image 2)))
-      (loop for i below depth do
-        (setf (tiff:width  tiff) width
-              (tiff:height tiff) height
-              
-              (tiff:bits-per-sample   tiff) 8
-              (tiff:samples-per-pixel tiff) 1
-              (tiff:photometric       tiff) :min-is-black)
-        (let ((scanline (make-array (tiff:scanline-size tiff)
-                                    :element-type '(unsigned-byte 8))))
-          (loop for j below height
-                for idx = (array-row-major-index image i j 0) do
-                  (replace scanline (sb-ext:array-storage-vector image)
-                           :start2 idx)
-                  (tiff:write-scanline tiff scanline j 0)))
-        (tiff:write-directory tiff))))
-  (values))
-|#
+(serapeum:-> slice-writer (pathname)
+             (values (or (function ((image 2)) (values &optional)) null) &optional))
+(defun slice-writer (pathname)
+  (let ((writer (find (pathname-type pathname)
+                      (slice-writers)
+                      :test (lambda (x y)
+                              (member x y :test #'string=))
+                      :key  #'io-types)))
+    (when writer
+      (lambda (image)
+        (funcall (io-write-slice writer) image pathname)))))
