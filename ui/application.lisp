@@ -1,26 +1,28 @@
 (in-package :slice2volume/ui)
 
-(serapeum:-> add-filters-to-file-chooser-dialog (gir::object-instance io:loader-type)
+(deftype list-fn () '(function () (values list &optional)))
+
+(serapeum:-> add-filters-to-file-chooser-dialog (gir::object-instance list-fn)
              (values &optional))
-(defun add-filters-to-file-chooser-dialog (dialog type)
-  (let ((loaders (io:loaders type)))
+(defun add-filters-to-file-chooser-dialog (dialog f)
+  (let ((loaders (funcall f)))
     (when (cdr loaders)
       (loop with filter = (gtk4:make-file-filter)
             for loader in loaders do
-              (loop for type in (io:loader-types loader) do
+              (loop for type in (io:io-types loader) do
                 (gtk4:file-filter-add-suffix filter type))
             finally
                (setf (gtk4:file-filter-name filter) "All supported formats")
                (gtk4:file-chooser-add-filter dialog filter)))
     (loop for loader in loaders
           for filter = (gtk4:make-file-filter) do
-            (loop for type in (io:loader-types loader) do
+            (loop for type in (io:io-types loader) do
               (gtk4:file-filter-add-suffix filter type))
-            (setf (gtk4:file-filter-name filter) (io:loader-description loader))
+            (setf (gtk4:file-filter-name filter) (io:io-description loader))
             (gtk4:file-chooser-add-filter dialog filter)))
   (values))
 
-(deftype dialog-type () '(or (eql :trans) io:loader-type))
+(deftype dialog-type () '(or (eql :trans) list-fn))
 
 (serapeum:-> file-chooser-dialog/load
     (gir::object-instance dialog-type
@@ -35,14 +37,12 @@
                  :action gtk4:+file-chooser-action-open+
                  :accept-label "Open"
                  :cancel-label "Cancel")))
-    (cond
-      ((eq type :trans)
-       (let ((filter (gtk4:make-file-filter)))
-         (gtk4:file-filter-add-suffix filter "trans")
-         (setf (gtk4:file-filter-name filter) "Transform parameters (*.trans)")
-         (gtk4:file-chooser-add-filter dialog filter)))
-      ((typep type 'io:loader-type)
-       (add-filters-to-file-chooser-dialog dialog type)))
+    (if (eq type :trans)
+        (let ((filter (gtk4:make-file-filter)))
+          (gtk4:file-filter-add-suffix filter "trans")
+          (setf (gtk4:file-filter-name filter) "Transform parameters (*.trans)")
+          (gtk4:file-chooser-add-filter dialog filter))
+        (add-filters-to-file-chooser-dialog dialog type))
     (gtk4:connect
      dialog "response"
      (lambda (widget response)
@@ -250,7 +250,7 @@
        (lambda (widget)
          (declare (ignore widget))
          (file-chooser-dialog/load
-          window :volume
+          window #'io:volume-loaders
           (lambda (pathname)
             (handler-case
                 (let ((volume (io:load-volume pathname)))
@@ -268,7 +268,7 @@
        (lambda (widget)
          (declare (ignore widget))
          (file-chooser-dialog/load
-          window :slice
+          window #'io:slice-loaders
           (lambda (pathname)
             (handler-case
                 (let ((slice (io:load-slice pathname)))

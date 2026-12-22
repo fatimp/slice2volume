@@ -6,14 +6,16 @@
    #:loader-error
    ;; Types
    #:image
+   #:slice-writer
    #:slice-loader
    #:volume-loader
-   #:loader
-   #:loader-type
+   ;; IO info structure
+   #:io
+   #:io-types
+   #:io-description
    ;; Functions
-   #:loader-types
-   #:loader-description
-   #:loaders
+   #:slice-loaders
+   #:volume-loaders
    #:load-volume
    #:load-slice))
 (in-package :slice2volume/io)
@@ -39,6 +41,9 @@
                  2 3)))))
 
 (deftype image (n) `(simple-array (unsigned-byte 8) ,n))
+
+(deftype slice-writer ()
+  '(function ((image 2) pathname) (values &optional)))
 
 (deftype slice-loader ()
   '(function (pathname) (values (image 2) &optional)))
@@ -144,74 +149,68 @@
                    (tiff:read-directory tiff))
         image))))
 
-;; General loader functions
-(serapeum:defconstructor loader
-  (types  list)
-  (desc   string)
-  (slice  (or slice-loader  null))
-  (volume (or volume-loader null)))
+;; General IO functions
+(serapeum:defconstructor io
+  (types       list)
+  (desc        string)
+  (write-slice (or slice-writer  null))
+  (load-slice  (or slice-loader  null))
+  (load-volume (or volume-loader null)))
 
-(defparameter *loaders*
-  (list (loader '("npy")
-                "Numpy array format"
-                #'numpy-slice-loader
-                #'numpy-volume-loader)
-        (loader '("tif" "tiff")
-                "TIFF image format"
-                #'tiff-slice-loader
-                #'tiff-volume-loader)))
+(defparameter *ios*
+  (list (io '("npy")
+            "Numpy array format"
+            nil
+            #'numpy-slice-loader
+            #'numpy-volume-loader)
+        (io '("tif" "tiff")
+            "TIFF image format"
+            nil
+            #'tiff-slice-loader
+            #'tiff-volume-loader)))
 
-(serapeum:-> loader-description (loader)
+(serapeum:-> io-description (io)
              (values string &optional))
-(defun loader-description (loader)
+(defun io-description (io)
   (format nil "~a (~{*.~a~^, ~})"
-          (loader-desc  loader)
-          (loader-types loader)))
+          (io-desc  io)
+          (io-types io)))
 
 (serapeum:-> slice-loaders () (values list &optional))
 (defun slice-loaders ()
   (remove-if
-   (lambda (loader)
-     (null (loader-slice loader)))
-   *loaders*))
+   (lambda (io)
+     (null (io-load-slice io)))
+   *ios*))
 
 (serapeum:-> volume-loaders () (values list &optional))
 (defun volume-loaders ()
   (remove-if
-   (lambda (loader)
-     (null (loader-volume loader)))
-   *loaders*))
-
-(deftype loader-type () '(member :slice :volume))
-
-(serapeum:-> loaders (loader-type)
-             (values list &optional))
-(defun loaders (type)
-  (case type
-    (:slice  (slice-loaders))
-    (:volume (volume-loaders))))
+   (lambda (io)
+     (null (io-load-volume io)))
+   *ios*))
 
 (serapeum:-> load-volume (pathname)
              (values (or (image 3) null) &optional))
 (defun load-volume (pathname)
   (let ((loader (find (pathname-type pathname)
-                      (loaders :volume)
+                      (volume-loaders)
                       :test (lambda (x y)
                               (member x y :test #'string=))
-                      :key  #'loader-types)))
+                      :key  #'io-types)))
     (when loader
-      (funcall (loader-volume loader) pathname))))
+      (funcall (io-load-volume loader) pathname))))
 
 (serapeum:-> load-slice (pathname)
              (values (or (image 2) null) &optional))
 (defun load-slice (pathname)
   (let ((loader (find (pathname-type pathname)
-                      (loaders :slice)
+                      (slice-loaders)
                       :test (lambda (x y)
                               (member x y :test #'string=))
-                      :key  #'loader-types)))
+                      :key  #'io-types)))
     (when loader
-      (funcall (loader-slice loader) pathname))))
+      (funcall (io-load-slice loader) pathname))))
 
 #|
 (serapeum:-> write-tiff ((simple-array (unsigned-byte 8) 3)
