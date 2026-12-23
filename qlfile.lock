@@ -56,8 +56,8 @@
   :version "ql-2024-10-12"))
 ("cl-value-noise" .
  (:class qlot/source/github:source-github
-  :initargs (:repos "shamazmazum/cl-value-noise" :ref nil :branch nil :tag nil)
-  :version "github-b3a44bd01e691e684c7a3de0cdc0e6e933c47976"))
+  :initargs (:repos "shamazmazum/cl-value-noise" :ref nil :branch nil :tag "v0.2")
+  :version "github-0345ab0190cf25ea0544933136e9910adbb90827"))
 ("command-line-parse" .
  (:class qlot/source/github:source-github
   :initargs (:repos "shamazmazum/command-line-parse" :ref nil :branch nil :tag nil)

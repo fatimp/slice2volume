@@ -92,7 +92,7 @@
 
 (in-suite mi)
 (test mi-noise
-  (for-all ((seed  (gen-integer      :min 0   :max 1000000))
+  (for-all ((seed  (gen-integer      :min 0   :max 4095))
             (size  (gen-integer      :min 800 :max 2500)))
     (let* ((noise1 (norm:normalize-image
                     (make-noise size 0.0 seed)
@@ -104,7 +104,7 @@
            :rtol 0.2)))))
 
 (test mi-gamma-correction
-  (for-all ((seed  (gen-integer      :min 0   :max 1000000))
+  (for-all ((seed  (gen-integer      :min 0   :max 4095))
             (size  (gen-integer      :min 800 :max 2500))
             (gamma (gen-single-float :min 0.7 :max 1.3)))
     (let* ((noise (norm:normalize-image
@@ -117,7 +117,7 @@
            :rtol 0.05)))))
 
 (test mi-shift
-  (for-all ((seed   (gen-integer      :min 0   :max 1000000))
+  (for-all ((seed   (gen-integer      :min 0   :max 4095))
             (size   (gen-integer      :min 800 :max 2500))
             (shift1 (gen-single-float :min 0.0 :max 0.05))
             (shift2 (gen-single-float :min 0.0 :max 0.05)))
@@ -134,8 +134,8 @@
               (mi:mutual-information noise1 noise2 15))))))
 
 (test mi-range
-  (for-all ((seed1 (gen-integer :min 0   :max 1000000))
-            (seed2 (gen-integer :min 0   :max 1000000)
+  (for-all ((seed1 (gen-integer :min 0   :max 4095))
+            (seed2 (gen-integer :min 0   :max 4095)
                    (/= seed1 seed2))
             (size  (gen-integer :min 800 :max 2500)))
     (let* ((noise1 (norm:normalize-image
@@ -147,8 +147,8 @@
       (is (< (mi:mutual-information noise1 noise2 15) 0.025)))))
 
 (test mi-commutative
-  (for-all ((seed1 (gen-integer :min 0   :max 1000000))
-            (seed2 (gen-integer :min 0   :max 1000000))
+  (for-all ((seed1 (gen-integer :min 0   :max 4095))
+            (seed2 (gen-integer :min 0   :max 4095))
             (size  (gen-integer :min 800 :max 2500)))
     (let* ((noise1 (norm:normalize-image
                     (make-noise size 0.0 seed1)
@@ -162,7 +162,7 @@
            :rtol 0.05)))))
 
 (test mi-inv
-  (for-all ((seed (gen-integer :min 0   :max 1000000))
+  (for-all ((seed (gen-integer :min 0   :max 4095))
             (size (gen-integer :min 800 :max 2500)))
     (let* ((noise (norm:normalize-image
                    (make-noise size 0.0 seed)
@@ -173,7 +173,7 @@
            (mi:mutual-information noise invert 15))))))
 
 (test mi-add
-  (for-all ((seed  (gen-integer      :min 0    :max 1000000))
+  (for-all ((seed  (gen-integer      :min 0    :max 4095))
             (size  (gen-integer      :min 800  :max 2500))
             (const (gen-single-float :min -0.1 :max +0.1)))
     (let* ((noise1 (norm:normalize-image
