@@ -10,6 +10,8 @@
                  :alexandria
                  :numpy-npy
                  :cl-libtiff
+                 :imago
+                 :imago/libtiff
                  :rtg-math
                  :float-features
                  :cl-conspack

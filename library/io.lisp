@@ -52,21 +52,6 @@ operation has wrong dimensions and/or element-type.")
 (deftype volume-loader ()
   '(function (pathname) (values (image 3) &optional)))
 
-(serapeum:-> rgba-intensities ((simple-array (unsigned-byte 32) (* *)))
-             (values (simple-array (unsigned-byte 8) (* *)) &optional))
-(defun rgba-intensities (xs)
-  (declare (optimize (speed 3)))
-  (let ((result (make-array (array-dimensions xs)
-                            :element-type '(unsigned-byte 8))))
-    (map-into
-     (sb-ext:array-storage-vector result)
-     (lambda (color)
-       (multiple-value-bind (r g b)
-           (tiff:split-rgba color)
-         (floor (+ r g b) 3)))
-     (sb-ext:array-storage-vector xs))
-    result))
-
 ;; Numpy format
 (declaim (ftype slice-loader numpy-slice-loader))
 (defun numpy-slice-loader (pathname)
@@ -99,11 +84,64 @@ operation has wrong dimensions and/or element-type.")
   (numpy-npy:store-array image pathname)
   (values))
 
+;; Imago images
+(serapeum:-> imago-intensities ((simple-array imago:grayscale-pixel (* *)))
+             (values (simple-array (unsigned-byte 8) (* *)) &optional))
+(defun imago-intensities (xs)
+  (declare (optimize (speed 3)))
+  (let ((result (make-array (array-dimensions xs)
+                            :element-type '(unsigned-byte 8))))
+    (map-into
+     (sb-ext:array-storage-vector result)
+     #'imago:gray-intensity
+     (sb-ext:array-storage-vector xs))
+    result))
+
+(serapeum:-> imago-pixels ((simple-array (unsigned-byte 8) (* *)))
+             (values (simple-array imago:grayscale-pixel (* *)) &optional))
+(defun imago-pixels (xs)
+  (declare (optimize (speed 3)))
+  (let ((result (make-array (array-dimensions xs)
+                            :element-type 'imago:grayscale-pixel)))
+    (map-into
+     (sb-ext:array-storage-vector result)
+     #'imago:make-gray
+     (sb-ext:array-storage-vector xs))
+    result))
+
+(declaim (ftype slice-loader imago-slice-loader))
+(defun imago-slice-loader (pathname)
+  (let* ((image (imago:read-image pathname))
+         (pixels (imago:image-pixels (imago:convert-to-grayscale image))))
+    (imago-intensities pixels)))
+
+(declaim (ftype slice-writer imago-slice-writer))
+(defun imago-slice-writer (image pathname)
+  (imago:write-image
+   (imago:make-grayscale-image-from-pixels
+    (imago-pixels image))
+   pathname))
+
 ;; TIFF
 (serapeum:defconstructor tiff-dimensions
   (width  (unsigned-byte 32))
   (height (unsigned-byte 32))
   (depth  (unsigned-byte 32)))
+
+(serapeum:-> rgba-intensities ((simple-array (unsigned-byte 32) (* *)))
+             (values (simple-array (unsigned-byte 8) (* *)) &optional))
+(defun rgba-intensities (xs)
+  (declare (optimize (speed 3)))
+  (let ((result (make-array (array-dimensions xs)
+                            :element-type '(unsigned-byte 8))))
+    (map-into
+     (sb-ext:array-storage-vector result)
+     (lambda (color)
+       (multiple-value-bind (r g b)
+           (tiff:split-rgba color)
+         (floor (+ r g b) 3)))
+     (sb-ext:array-storage-vector xs))
+    result))
 
 (serapeum:-> image-dimensions (tiff:tiff-handle)
              (values (or tiff-dimensions null) &optional))
@@ -120,19 +158,6 @@ operation has wrong dimensions and/or element-type.")
       (let ((depth (%go 0)))
         (if depth (tiff-dimensions width height depth))))))
 
-(serapeum:-> read-tiff-slice (tiff:tiff-handle unsigned-byte unsigned-byte)
-             (values (simple-array (unsigned-byte 8) (* *)) &optional))
-(defun read-tiff-slice (handle width height)
-  (rgba-intensities
-   (tiff:read-rgba-image-oriented handle width height :topleft)))
-
-(declaim (ftype slice-loader tiff-slice-loader))
-(defun tiff-slice-loader (pathname)
-  (tiff:with-open-tiff (handle pathname :input)
-    (let ((width  (tiff:width  handle))
-          (height (tiff:height handle)))
-      (read-tiff-slice handle width height))))
-
 (declaim (ftype volume-loader tiff-volume-loader))
 (defun tiff-volume-loader (name)
   (declare (optimize (speed 3)))
@@ -147,33 +172,14 @@ operation has wrong dimensions and/or element-type.")
                                 :element-type '(unsigned-byte 8))))
         (tiff:set-directory tiff 0)
         (loop for i below depth
-              for slice = (read-tiff-slice tiff width height)
+              for slice = (rgba-intensities
+                           (tiff:read-rgba-image-oriented tiff width height :topleft))
               do (loop with idx = (array-row-major-index image i 0 0)
                        for j below (array-total-size slice) do
                          (setf (row-major-aref image (+ idx j))
                                (row-major-aref slice j)))
                    (tiff:read-directory tiff))
         image))))
-
-(declaim (ftype slice-writer tiff-slice-writer))
-(defun tiff-slice-writer (image pathname)
-  (declare (optimize (speed 3)))
-  (let ((height (array-dimension image 0))
-        (width  (array-dimension image 1)))
-    (tiff:with-open-tiff (tiff pathname :output)
-      (setf (tiff:width             tiff) width
-            (tiff:height            tiff) height
-            (tiff:bits-per-sample   tiff) 8
-            (tiff:samples-per-pixel tiff) 1
-            (tiff:photometric       tiff) :min-is-black)
-      (let ((scanline (make-array (tiff:scanline-size tiff)
-                                  :element-type '(unsigned-byte 8))))
-        (loop for i below height
-              for idx = (array-row-major-index image i 0) do
-                (replace scanline (sb-ext:array-storage-vector image)
-                         :start2 idx)
-                (tiff:write-scanline tiff scanline i 0)))))
-  (values))
 
 ;; General IO functions
 (serapeum:defconstructor io
@@ -189,10 +195,14 @@ operation has wrong dimensions and/or element-type.")
             #'numpy-slice-writer
             #'numpy-slice-loader
             #'numpy-volume-loader)
+        (io '("png" "tif" "tiff")
+            "Lossless image formats"
+            #'imago-slice-writer
+            #'imago-slice-loader
+            nil)
         (io '("tif" "tiff")
-            "TIFF image format"
-            #'tiff-slice-writer
-            #'tiff-slice-loader
+            "TIFF multipage image"
+            nil nil
             #'tiff-volume-loader)))
 
 (serapeum:-> io-description (io)
