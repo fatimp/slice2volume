@@ -3,7 +3,8 @@
   (:local-nicknames (#:ff   #:float-features)
                     (#:tran #:slice2volume/transforms)
                     (#:view #:slice2volume/viewport))
-  (:export #:slice))
+  (:export #:slice/fp
+           #:slice/octet))
 (in-package :slice2volume/slicer)
 
 (declaim (inline interp1d))
@@ -13,14 +14,13 @@
 (declaim (inline safe-aref))
 (defun safe-aref (a i j k b)
   (declare (optimize (sb-c:insert-array-bounds-checks 0)))
-  (if (array-in-bounds-p a i j k)
-      (aref a i j k) b))
+  (float
+   (if (array-in-bounds-p a i j k)
+       (aref a i j k) b)))
 
-(serapeum:-> interpolate ((simple-array single-float 3) rtg-math.types:vec3 single-float)
-             (values single-float &optional))
+(declaim (inline interpolate))
 (defun interpolate (array v background)
   "Interpolate F in the point (X, Y, Z)"
-  (declare (optimize (speed 3)))
   (flet ((coord (x d)
            (* d (/ (1+ x) 2))))
     (serapeum:mvlet ((qi ri (floor (coord (aref v 2) (array-dimension array 0))))
@@ -50,12 +50,8 @@
                (v (interp1d v0 v1 ri)))
           v)))))
 
-(serapeum:-> slice ((simple-array single-float 3)
-                    alexandria:positive-fixnum alexandria:positive-fixnum
-                    rtg-math.types:mat3)
-             (values (simple-array single-float 2) &optional))
-(defun slice (volume height width transform)
-  (declare (optimize (speed 3)))
+(declaim (inline slice/generic))
+(defun slice/generic (volume height width transform background)
   (multiple-value-bind (x-start y-start vp-width vp-height)
       (multiple-value-call
           #'view:viewport-dimensions
@@ -66,18 +62,41 @@
          (array-dimension volume 0))
         width height)
     (flet ((normalize-coord (x d)
-             (float (1- (/ (* 2 x) (1- d))))))
-    (let ((x-end (+ x-start vp-width))
-          (y-end (+ y-start vp-height))
-          (res (make-array (list height width) :element-type 'single-float)))
-      (loop for y below height do
-        (loop for x below width do
-          (setf (aref res y x)
-                (if (and (>= y y-start) (< y y-end)
-                         (>= x x-start) (< x x-end))
-                    (let* ((x (normalize-coord (- x x-start) vp-width))
-                           (y (normalize-coord (- y y-start) vp-height))
-                           (coord (m3:*v transform (v3:make x y 1.0))))
-                      (interpolate volume coord ff:single-float-nan))
-                    ff:single-float-nan))))
-      res))))
+             (1- (/ (* 2.0 x) (1- d)))))
+      (let ((x-end (+ x-start vp-width))
+            (y-end (+ y-start vp-height))
+            (res (make-array (list height width)
+                             :element-type (if (floatp background)
+                                               'single-float
+                                               '(unsigned-byte 8))))
+            (round (if (floatp background) #'identity #'round)))
+        (loop for y below height do
+          (loop for x below width do
+            (setf (aref res y x)
+                  (if (and (>= y y-start) (< y y-end)
+                           (>= x x-start) (< x x-end))
+                      (funcall
+                       round
+                       (let* ((x (normalize-coord (- x x-start) vp-width))
+                              (y (normalize-coord (- y y-start) vp-height))
+                              (coord (m3:*v transform (v3:make x y 1.0))))
+                         (interpolate volume coord background)))
+                      background))))
+        res))))
+
+(serapeum:-> slice/fp ((simple-array single-float 3)
+                       alexandria:positive-fixnum alexandria:positive-fixnum
+                       rtg-math.types:mat3)
+             (values (simple-array single-float 2) &optional))
+(defun slice/fp (volume height width transform)
+  (declare (optimize (speed 3)))
+  (slice/generic volume height width transform ff:single-float-nan))
+
+(serapeum:-> slice/octet ((simple-array (unsigned-byte 8) 3)
+                          alexandria:positive-fixnum alexandria:positive-fixnum
+                          rtg-math.types:mat3
+                          (unsigned-byte 8))
+             (values (simple-array (unsigned-byte 8) 2) &optional))
+(defun slice/octet (volume height width transform background)
+  (declare (optimize (speed 3)))
+  (slice/generic volume height width transform background))

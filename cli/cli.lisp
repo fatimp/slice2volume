@@ -20,7 +20,13 @@
         (error "Must be non-negative float"))
       x)))
 
-(defparameter *parser*
+(defun parse-unsigned-octet (string)
+  (let ((n (parse-integer string)))
+    (unless (<= 0 n 255)
+      (error "Must be an integer from 0 to 255"))
+    n))
+
+(defparameter *register-parser*
   (seq
    (optional
     (flag   :verbose
@@ -74,6 +80,30 @@
    (argument :initial "initial-guess")
    (argument :output  "output")))
 
+(defparameter *slice-parser*
+  (seq
+   (optional
+    (option  :background  "B"
+             :short       #\b
+             :long        "background"
+             :fn          #'parse-unsigned-octet
+             :description "Background pixel intensity (0-255)"))
+   (argument :fixed       "fixed")
+   (argument :moving      "moving")
+   (argument :transform   "transform")
+   (argument :output      "output-slice")))
+
+(defparameter *parser*
+  (choice
+   (seq
+    (command :what "register" :register
+             :description "Register a slice in a volume")
+    *register-parser*)
+   (seq
+    (command :what "apply" :apply
+             :description "Cut a slice from a volume")
+    *slice-parser*)))
+
 (defun parse-args ()
   (handler-case
       (parse-argv *parser*)
@@ -87,11 +117,14 @@
   (log:debug "Mutual information: ~f" mi)
   (log:debug "Current parameters: ~a" trans))
 
-(defun slice2volume ()
-  (sb-ext:disable-debugger)
-  (sb-int:set-floating-point-modes :traps nil)
-  (let* ((argv (parse-args))
-         (fixed      (%assoc :fixed      argv))
+(defun report-unknown-writer (name)
+  (format *error-output*
+          "Do not know how to save a slice to ~a"
+          name)
+  (uiop:quit 1))
+
+(defun register (argv)
+  (let* ((fixed      (%assoc :fixed      argv))
          (moving     (%assoc :moving     argv))
          (output     (%assoc :output     argv))
          (initial    (%assoc :initial    argv))
@@ -131,3 +164,37 @@
       (log:info "Done in ~d steps. Initial cost: ~f. Final cost: ~f"
                 steps initial-cost final-cost)
       (tran:store-trans-param transform output))))
+
+(defun slice (argv)
+  (let* ((background (%assoc :background argv 0))
+         (fixed      (%assoc :fixed      argv))
+         (moving     (%assoc :moving     argv))
+         (output     (%assoc :output     argv))
+         (transform  (%assoc :transform  argv))
+
+         ;; KLUDGE: We need only dimensions of the fixed slice as a
+         ;; reference, but decoding the whole slice data is cheap.
+         (fixed  (io:load-slice  (pathname fixed)))
+         (moving (io:load-volume (pathname moving)))
+         (output (pathname output))
+         (transform (tran:load-trans-param transform))
+         (writer (io:slice-writer output)))
+    (unless writer
+      (report-unknown-writer output))
+    (funcall
+     writer
+     (slice:slice/octet
+      moving
+      (array-dimension fixed 0)
+      (array-dimension fixed 1)
+      (tran:plane-world-transform transform)
+      background))))
+
+(defun slice2volume ()
+  (sb-ext:disable-debugger)
+  (sb-int:set-floating-point-modes :traps nil)
+  (let ((argv (parse-args)))
+    (ecase (%assoc :what argv)
+      (:register (register argv))
+      (:apply    (slice    argv))))
+  (uiop:quit 0))

@@ -113,7 +113,7 @@
     (labels ((%target (params)
                (let* ((%slice (funcall
                                preprocessor
-                               (slice:slice
+                               (slice:slice/fp
                                 volume height width
                                 (tran:plane-world-transform params))))
                       (mi (* (mi:mutual-information slice %slice nbins)
