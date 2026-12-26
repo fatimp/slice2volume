@@ -9,8 +9,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Install dependencies
-        run: make setup
-      - name: Build
-        run: make
-      - name: Test
+        run: make deps
+      - name: Install roswell
+        run: make roswell
+      - name: Install qlot
+        run: make qlot
+      - name: Run tests
         run: make test
