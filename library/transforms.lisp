@@ -39,9 +39,22 @@
         (cosϕ (cos ϕ))
         (sinψ (sin ψ))
         (cosψ (cos ψ)))
-    (v3:make (* cosψ cosϕ)
-             (* cosψ sinϕ)
-             sinψ)))
+    (v3:make (* cosψ sinϕ)
+             sinψ
+             (* cosψ cosϕ))))
+
+;; (ϕ, ψ) -> ∂n/∂ψ
+(serapeum:-> plane-tangent (single-float single-float)
+             (values rtg-math.types:vec3 &optional))
+(defun plane-tangent (ϕ ψ)
+  (declare (optimize (speed 3)))
+  (let ((sinϕ (sin ϕ))
+        (cosϕ (cos ϕ))
+        (sinψ (sin ψ))
+        (cosψ (cos ψ)))
+    (v3:make (- (* sinψ sinϕ))
+             cosψ
+             (- (* sinψ cosϕ)))))
 
 (serapeum:-> choose-tangent-vector (rtg-math.types:vec3)
              (values rtg-math.types:vec3 &optional))
@@ -202,6 +215,14 @@
 (defun affine-apply (affine x)
   (v3:+ (m3:*v (affine-matrix affine) x) (affine-offset affine)))      ; A x + b
 
+;; (L, a) -> Σ |a_i| L_i
+(serapeum:-> half-width (grid:unit-vector rtg-math.types:vec3)
+             (values single-float &optional))
+(defun half-width (extent axis)
+  (loop for l across extent
+        for a across axis
+        sum (abs (* l a))))
+
 ;; State -> Affine
 (serapeum:-> slice->volume (grid:grid grid:grid trans-param) (values affine &optional))
 (defun slice->volume (slice volume state)
@@ -213,15 +234,16 @@
                                    (* pixel (aref slice-extent 1))
                                    pixel))
          (normal        (plane-normal (trans-param-ϕ state) (trans-param-ψ state)))
-         (plane         (world-transform-matrix (choose-tangent-vector normal) normal))
+         (tangent       (plane-tangent (trans-param-ϕ state) (trans-param-ψ state)))  ; v
+         (across        (v3:cross tangent normal))                                    ; u = v × n
+         (plane         (m3:from-columns across tangent normal))                      ; W = (u, v, n)
          (rotation      (m3:* plane (m3:rotation-z (trans-param-α state))))
          (uvw<-world    (diagonal3 (/ 1.0 (aref volume-extent 0))
                                    (/ 1.0 (aref volume-extent 1))
                                    (/ 1.0 (aref volume-extent 2))))
-         (d             (m3:*v plane (v3:*s (v3:make (trans-param-Δu state)
-                                                     (trans-param-Δv state)
-                                                     (trans-param-d  state))
-                                            unit))))
+         (d             (m3:*v plane (v3:make (* (trans-param-Δu state) (half-width volume-extent across))
+                                              (* (trans-param-Δv state) (half-width volume-extent tangent))
+                                              (* (trans-param-d  state) (half-width volume-extent normal))))))
     (affine (m3:*  uvw<-world rotation world<-uv)                      ; A = V^-1 R S
             (m3:*v uvw<-world d))))                                    ; b = V^-1 d
 

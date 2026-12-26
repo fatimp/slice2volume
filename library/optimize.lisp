@@ -56,7 +56,7 @@
     (setf (tran:trans-param-α param)
           (- (mod (+ (tran:trans-param-α param) π) (* 2 π)) π)
           (tran:trans-param-ϕ param)
-          (mod (tran:trans-param-ϕ param) (* 2 π))))
+          (- (mod (+ (tran:trans-param-ϕ param) π) (* 2 π)) π)))
   param)
 
 (serapeum:-> bind-ψ (single-float)
