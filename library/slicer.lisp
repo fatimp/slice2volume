@@ -1,8 +1,8 @@
 (defpackage slice2volume/slicer
   (:use #:cl)
   (:local-nicknames (#:ff   #:float-features)
+                    (#:grid #:slice2volume/grid)
                     (#:tran #:slice2volume/transforms)
-                    (#:view #:slice2volume/viewport)
                     (#:norm #:slice2volume/normalize))
   (:export #:slice))
 (in-package :slice2volume/slicer)
@@ -18,17 +18,18 @@
       (norm:brightness lo hi (aref a i j k))
       b))
 
-(serapeum:-> interpolate ((simple-array (unsigned-byte 8) 3) (unsigned-byte 8) (unsigned-byte 8)
+(serapeum:-> interpolate ((simple-array (unsigned-byte 8) 3)
+                           grid:grid
+                          (unsigned-byte 8) (unsigned-byte 8)
                           rtg-math.types:vec3 single-float)
              (values single-float &optional))
-(defun interpolate (array lo hi v background)
-  "Interpolate F in the point (X, Y, Z)"
+(defun interpolate (array volume-grid lo hi UVW background)
+  "Interpolate F in the point (U, V, W)"
   (declare (optimize (speed 3)))
-  (flet ((coord (x d)
-           (* d (/ (1+ x) 2))))
-    (serapeum:mvlet ((qi ri (floor (coord (aref v 2) (array-dimension array 0))))
-                     (qj rj (floor (coord (aref v 1) (array-dimension array 1))))
-                     (qk rk (floor (coord (aref v 0) (array-dimension array 2)))))
+  (let ((IJK (grid:uvw->ijk volume-grid UVW)))
+    (serapeum:mvlet ((qi ri (floor (aref IJK 2)))
+                     (qj rj (floor (aref IJK 1)))
+                     (qk rk (floor (aref IJK 0))))
       (declare (type fixnum qi qj qk))
       ;; For code formatting
       (flet ((id (x) x))
@@ -55,32 +56,20 @@
 
 (serapeum:-> slice ((simple-array (unsigned-byte 8) 3) (unsigned-byte 8) (unsigned-byte 8)
                     alexandria:positive-fixnum alexandria:positive-fixnum
-                    rtg-math.types:mat3)
+                    tran:affine)
              (values (simple-array single-float 2) &optional))
-(defun slice (volume lo hi height width transform)
+(defun slice (volume lo hi height width uv->uvw)
   (declare (optimize (speed 3)))
-  (multiple-value-bind (x-start y-start vp-width vp-height)
-      (multiple-value-call
-          #'view:viewport-dimensions
-        (view:movable-slice-size
-         transform
-         (array-dimension volume 2)
-         (array-dimension volume 1)
-         (array-dimension volume 0))
-        width height)
-    (flet ((normalize-coord (x d)
-             (float (1- (/ (* 2 x) (1- d))))))
-    (let ((x-end (+ x-start vp-width))
-          (y-end (+ y-start vp-height))
-          (res (make-array (list height width) :element-type 'single-float)))
-      (loop for y below height do
-        (loop for x below width do
-          (setf (aref res y x)
-                (if (and (>= y y-start) (< y y-end)
-                         (>= x x-start) (< x x-end))
-                    (let* ((x (normalize-coord (- x x-start) vp-width))
-                           (y (normalize-coord (- y y-start) vp-height))
-                           (coord (m3:*v transform (v3:make x y 1.0))))
-                      (interpolate volume lo hi coord ff:single-float-nan))
-                    ff:single-float-nan))))
-      res))))
+  (let ((slice-grid  (grid:make width height 1))
+        (volume-grid (grid:from-array volume))
+        (result      (make-array (list height width)
+                                 :element-type 'single-float)))
+    (dotimes (j height)
+      (dotimes (i width)
+        (let ((UVW (tran:affine-apply
+                    uv->uvw
+                    (grid:ijk->uvw slice-grid (vector i j 0)))))
+          (setf (aref result j i)
+                (interpolate volume volume-grid lo hi UVW
+                             ff:single-float-nan)))))
+    result))
