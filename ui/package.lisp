@@ -1,7 +1,7 @@
 (defpackage slice2volume/ui
   (:use #:cl)
-  (:local-nicknames (#:load #:slice2volume/loaders)
-                    (#:grid #:slice2volume/grid)
+  (:local-nicknames (#:grid #:slice2volume/grid)
+                    (#:io   #:slice2volume/io)
                     (#:tran #:slice2volume/transforms)
                     (#:down #:slice2volume/downsample)
                     (#:view #:slice2volume/viewport)

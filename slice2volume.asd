@@ -11,14 +11,16 @@
                  :lparallel
                  :numpy-npy
                  :cl-libtiff
+                 :imago
+                 :imago/libtiff
                  :rtg-math
                  :float-features
                  :cl-conspack
                  :cl-optim
                  :cl-fftw
                  :approx
-                 :slice2volume/loaders
                  :slice2volume/grid
+                 :slice2volume/io
                  :slice2volume/transforms
                  :slice2volume/viewport
                  :slice2volume/downsample

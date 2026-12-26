@@ -3,7 +3,8 @@
   (:local-nicknames (#:ff   #:float-features)
                     (#:grid #:slice2volume/grid)
                     (#:tran #:slice2volume/transforms))
-  (:export #:slice))
+  (:export #:slice/fp
+           #:slice/octet))
 (in-package :slice2volume/slicer)
 
 (declaim (inline interp1d))
@@ -13,15 +14,13 @@
 (declaim (inline safe-aref))
 (defun safe-aref (a i j k b)
   (declare (optimize (sb-c:insert-array-bounds-checks 0)))
-  (if (array-in-bounds-p a i j k)
-      (aref a i j k) b))
+  (float
+   (if (array-in-bounds-p a i j k)
+       (aref a i j k) b)))
 
-(serapeum:-> interpolate ((simple-array single-float 3)
-                          grid:grid rtg-math.types:vec3 single-float)
-             (values single-float &optional))
+(declaim (inline interpolate))
 (defun interpolate (array volume-grid UVW background)
   "Interpolate F in the point (U, V, W)"
-  (declare (optimize (speed 3)))
   (let ((IJK (grid:uvw->ijk volume-grid UVW)))
     (serapeum:mvlet ((qi ri (floor (aref IJK 2)))
                      (qj rj (floor (aref IJK 1)))
@@ -50,22 +49,45 @@
                (v (interp1d v0 v1 ri)))
           v)))))
 
-(serapeum:-> slice ((simple-array single-float 3)
-                    alexandria:positive-fixnum alexandria:positive-fixnum
-                    tran:affine)
-             (values (simple-array single-float 2) &optional))
-(defun slice (volume height width uv->uvw)
-  (declare (optimize (speed 3)))
+(serapeum:-> slice/generic ((simple-array * 3)
+                            alexandria:positive-fixnum
+                            alexandria:positive-fixnum
+                            tran:affine number)
+             (values (simple-array * 2) &optional))
+(declaim (inline slice/generic))
+(defun slice/generic (volume height width uv->uvw background)
   (let ((slice-grid  (grid:make width height 1))
         (volume-grid (grid:from-array volume))
         (result      (make-array (list height width)
-                                 :element-type 'single-float)))
+                                 :element-type (if (floatp background)
+                                                   'single-float
+                                                   '(unsigned-byte 8))))
+        (round       (if (floatp background)
+                         #'identity #'round)))
     (dotimes (j height)
       (dotimes (i width)
         (let ((UVW (tran:affine-apply
                     uv->uvw
                     (grid:ijk->uvw slice-grid (vector i j 0)))))
           (setf (aref result j i)
-                (interpolate volume volume-grid UVW
-                             ff:single-float-nan)))))
+                (funcall round
+                         (interpolate volume volume-grid UVW background))))))
     result))
+
+(serapeum:-> slice/fp ((simple-array single-float 3)
+                       alexandria:positive-fixnum
+                       alexandria:positive-fixnum
+                       tran:affine)
+             (values (simple-array single-float 2) &optional))
+(defun slice/fp (volume height width uv->uvw)
+  (declare (optimize (speed 3)))
+  (slice/generic volume height width uv->uvw ff:single-float-nan))
+
+(serapeum:-> slice/octet ((simple-array (unsigned-byte 8) 3)
+                          alexandria:positive-fixnum alexandria:positive-fixnum
+                          tran:affine
+                          (unsigned-byte 8))
+             (values (simple-array (unsigned-byte 8) 2) &optional))
+(defun slice/octet (volume height width uv->uvw background)
+  (declare (optimize (speed 3)))
+  (slice/generic volume height width uv->uvw background))

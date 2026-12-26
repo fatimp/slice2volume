@@ -116,7 +116,7 @@
     (labels ((%target (params)
                (let* ((%slice (funcall
                                preprocessor
-                               (slice:slice
+                               (slice:slice/fp
                                 volume height width
                                 (tran:slice->volume slice-grid volume-grid params))))
                       (mi (* (mi:mutual-information slice %slice nbins)
