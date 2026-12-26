@@ -49,7 +49,8 @@
   (varjo:make-stage
    :vertex
    '()                  ; No inputs
-   '((transform :mat3)) ; Planar space to world coordinates
+   '((matrix :mat3)  ; A
+     (offset :vec3)) ; b
    '(:330)
    `((let* ((square (vector
                      (vari:vec2 -1 -1)
@@ -58,7 +59,7 @@
                      (vari:vec2 +1 +1)))
             (v (aref square vari:gl-vertex-id)))
        (values (vari:vec4 v 0 1)
-               (* transform (vari:vec3 v 1)))))))
+               (+ (* matrix (vari:vec3 v 0)) offset))))))
 
 (declaim (type varjo.internals:fragment-stage *volume-fragment-shader*))
 (defparameter *volume-fragment-shader*
@@ -108,7 +109,8 @@
   (varjo:make-stage
    :vertex
    '()                   ; No inputs
-   '((transform  :mat3)  ; Planar space to world coordinates
+   '((matrix     :mat3)  ; A
+     (offset     :vec3)  ; b
      (projection :mat4)) ; Projection to the screen
    '(:330)
    `((let* ((square (vector
@@ -117,7 +119,7 @@
                      (vari:vec2 -3 +3)
                      (vari:vec2 +3 +3)))
             (v (aref square vari:gl-vertex-id))
-            (world (* transform (vari:vec3 v 1))))
+            (world (+ (* matrix (vari:vec3 v 0)) offset)))
        (values (* projection (vari:vec4 world 1))
                world)))))
 

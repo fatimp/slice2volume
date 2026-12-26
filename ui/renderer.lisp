@@ -14,6 +14,8 @@
   (cube-vbo       -1 :type fixnum)
   (cube-ebo       -1 :type fixnum)
   (plane-program  -1 :type fixnum)
+  (slice-grid     nil :type (or null grid:grid))
+  (volume-grid    nil :type (or null grid:grid))
   (texture-3d-size 0 :type (unsigned-byte 32)))
 
 (defstruct (renderer-options (:constructor renderer-options (draw-overlapped-p)))
@@ -33,6 +35,11 @@
              (values boolean &optional))
 (defun slice-loaded-p (context)
   (/= (context-slice-texture context) -1))
+
+(serapeum:-> default-slice-grid (grid:grid) (values grid:grid &optional))
+(defun default-slice-grid (volume-grid)
+  (let ((resolution (grid:resolution volume-grid)))
+    (grid:make (aref resolution 0) (aref resolution 1))))
 
 (defconstant +max-size-fallback+ 512)
 
@@ -68,6 +75,7 @@
 (defun make-slice-uploader (area context)
   (lambda (slice)
     (declare (type (load:image 2) slice))
+    (setf (context-slice-grid context) (grid:from-array slice))
     (gtk4:gl-area-make-current area)
     ;; Delete an old texture if any
     (when (slice-loaded-p context)
@@ -86,6 +94,7 @@
 (defun make-volume-uploader (area context)
   (lambda (volume)
     (declare (type (load:image 3) volume))
+    (setf (context-volume-grid context) (grid:from-array volume))
     (let ((volume (maybe-downsample-3d volume (context-texture-3d-size context))))
       (gtk4:gl-area-make-current area)
       ;; Delete an old texture if any
@@ -166,9 +175,15 @@
     (declare (ignore ctx))
     (gl:clear :color-buffer-bit)
     (let* ((overlappedp (renderer-options-draw-overlapped-p options))
-           (area-width  (gtk4:widget-width  area))
-           (area-height (gtk4:widget-height area))
-           (%area-width (floor area-width (if overlappedp 1 2))))
+           (scale-factor (gtk4:widget-scale-factor area))
+           (area-width  (* (gtk4:widget-width  area) scale-factor))
+           (area-height (* (gtk4:widget-height area) scale-factor))
+           (%area-width (floor area-width (if overlappedp 1 2)))
+           (volume-grid (or (context-volume-grid context)
+                            (grid:make 1 1 1)))
+           (slice-grid (or (context-slice-grid context)
+                           (default-slice-grid volume-grid)))
+           (uv->uvw (tran:slice->volume slice-grid volume-grid scene)))
       (if overlappedp
           (gl:enable  :blend)
           (gl:disable :blend))
@@ -195,14 +210,10 @@
         ;; Render volume
         (gl:bind-texture :texture-3d (context-volume-texture context))
         (multiple-value-bind (x y width height)
-            (multiple-value-call
-                #'view:viewport-dimensions
-              (view:movable-slice-size
-               (tran:plane-world-transform scene)
-               (gl:get-tex-level-parameter :texture-3d 0 :texture-width)
-               (gl:get-tex-level-parameter :texture-3d 0 :texture-height)
-               (gl:get-tex-level-parameter :texture-3d 0 :texture-depth))
-              %area-width area-height)
+            (view:viewport-dimensions
+             (aref (grid:resolution slice-grid) 0)
+             (aref (grid:resolution slice-grid) 1)
+             %area-width area-height)
           (gl:viewport (+ (if overlappedp 0 %area-width) x) y width height))
         (let ((program (context-volume-program context)))
           (gl:use-program program)
@@ -211,8 +222,8 @@
                            (if overlappedp
                                (v4:make 0.0 1.0 0.0 0.5)
                                (v4:make 1.0 1.0 1.0 1.0)))
-          (set-mat3-uniform program "TRANSFORM"
-                            (tran:plane-world-transform scene)))
+          (set-mat3-uniform program "MATRIX" (tran:affine-matrix uv->uvw))
+          (set-vec-uniform  program "OFFSET" (tran:affine-offset uv->uvw)))
         (gl:active-texture :texture0)
         (gl:bind-vertex-array (context-empty-vao context))
         (gl:draw-arrays :triangle-strip 0 4))
@@ -239,8 +250,8 @@
         (let ((program (context-plane-program context)))
           (gl:use-program program)
           (set-mat4-uniform program "PROJECTION" projection)
-          (set-mat3-uniform program "TRANSFORM"
-                            (tran:plane-world-transform scene)))
+          (set-mat3-uniform program "MATRIX" (tran:affine-matrix uv->uvw))
+          (set-vec-uniform  program "OFFSET" (tran:affine-offset uv->uvw)))
         (gl:bind-vertex-array (context-empty-vao context))
         (gl:draw-arrays :triangle-strip 0 4)))
     (values)))
