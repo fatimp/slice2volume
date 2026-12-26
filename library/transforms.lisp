@@ -1,9 +1,13 @@
 (defpackage slice2volume/transforms
   (:use #:cl)
+  (:local-nicknames (#:grid #:slice2volume/grid))
   (:export
    ;; Types
+   #:affine
    #:trans-param
    ;; Accessors
+   #:affine-matrix
+   #:affine-offset
    #:trans-param-s
    #:trans-param-α
    #:trans-param-Δu
@@ -12,6 +16,8 @@
    #:trans-param-ϕ
    #:trans-param-ψ
    ;; Functions
+   #:affine-apply
+   #:slice->volume
    #:trans-copy-into! ; Oh fuck
    #:diagonal3
    #:plane-world-transform
@@ -183,3 +189,40 @@
         (trans-param-s  dst)
         (trans-param-s  src))
   (values))
+
+;;; Affine
+
+(defstruct (affine (:constructor affine (matrix offset)))
+  (matrix (m3:identity)         :type rtg-math.types:mat3 :read-only t)   ; A
+  (offset (v3:make 0.0 0.0 0.0) :type rtg-math.types:vec3 :read-only t))  ; b
+
+;; R^3 -> R^3
+(serapeum:-> affine-apply (affine rtg-math.types:vec3) (values rtg-math.types:vec3 &optional))
+(declaim (inline affine-apply))
+(defun affine-apply (affine x)
+  (v3:+ (m3:*v (affine-matrix affine) x) (affine-offset affine)))      ; A x + b
+
+;; State -> Affine
+(serapeum:-> slice->volume (grid:grid grid:grid trans-param) (values affine &optional))
+(defun slice->volume (slice volume state)
+  (let* ((slice-extent  (grid:extent slice))
+         (volume-extent (grid:extent volume))
+         (unit          (reduce #'max volume-extent))
+         (pixel         (/ (* (trans-param-s state) unit) (reduce #'max slice-extent)))
+         (world<-uv     (diagonal3 (* pixel (aref slice-extent 0))
+                                   (* pixel (aref slice-extent 1))
+                                   pixel))
+         (normal        (plane-normal (trans-param-ϕ state) (trans-param-ψ state)))
+         (plane         (world-transform-matrix (choose-tangent-vector normal) normal))
+         (rotation      (m3:* plane (m3:rotation-z (trans-param-α state))))
+         (uvw<-world    (diagonal3 (/ 1.0 (aref volume-extent 0))
+                                   (/ 1.0 (aref volume-extent 1))
+                                   (/ 1.0 (aref volume-extent 2))))
+         (d             (m3:*v plane (v3:*s (v3:make (trans-param-Δu state)
+                                                     (trans-param-Δv state)
+                                                     (trans-param-d  state))
+                                            unit))))
+    (affine (m3:*  uvw<-world rotation world<-uv)                      ; A = V^-1 R S
+            (m3:*v uvw<-world d))))                                    ; b = V^-1 d
+
+
