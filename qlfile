@@ -4,7 +4,7 @@ ql cl-opengl
 ql rtg-math
 github cbaggers/varjo
 github shamazmazum/numpy-npy :tag v0.4
-github shamazmazum/cl-libtiff :tag v0.1
+github shamazmazum/cl-libtiff :tag v0.1.1
 ql alexandria
 ql float-features
 asdf 3.3.7
