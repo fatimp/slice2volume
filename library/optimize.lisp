@@ -1,6 +1,7 @@
 (defpackage slice2volume/optimize
   (:use #:cl)
-  (:local-nicknames (#:tran  #:slice2volume/transforms)
+  (:local-nicknames (#:grid  #:slice2volume/grid)
+                    (#:tran  #:slice2volume/transforms)
                     (#:slice #:slice2volume/slicer)
                     (#:mi    #:slice2volume/mutual-information))
   (:export #:register-slice))
@@ -109,13 +110,15 @@
                          (preprocessor   #'identity))
   (let* ((slice (funcall preprocessor slice))
          (height (array-dimension slice 0))
-         (width  (array-dimension slice 1)))
+         (width  (array-dimension slice 1))
+         (slice-grid  (grid:from-array slice))
+         (volume-grid (grid:from-array volume)))
     (labels ((%target (params)
                (let* ((%slice (funcall
                                preprocessor
                                (slice:slice
                                 volume height width
-                                (tran:plane-world-transform params))))
+                                (tran:slice->volume slice-grid volume-grid params))))
                       (mi (* (mi:mutual-information slice %slice nbins)
                              (bind-ψ (tran:trans-param-ψ params)))))
                  (funcall logger params mi)
