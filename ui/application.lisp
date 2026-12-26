@@ -152,7 +152,7 @@
     (setf (gtk4:window-title window) "Slice2Volume")
     ;; KLUDGE: this setter is broken in cl-gtk4, so use gir directly
     (gir:invoke (window "set_size_request") 1200 700)
-    (let* ((scene (tran:trans-param 1.0 0.0 0.0 0.0 0.0 0.0 (float (/ pi 2) 0.0)))
+    (let* ((scene (tran:trans-param 1.0 0.0 0.0 0.0 0.0 0.0 0.0))
            (options (renderer-options nil))
            (toplevel-box (gtk4:make-box :orientation gtk4:+orientation-vertical+
                                         :spacing 2))
@@ -190,7 +190,7 @@
            ;; Rendering options
            (overlap-button (gtk4:make-toggle-button :label "Draw overlapped"))
            ;; Cutting plane
-           (ϕ-scale (scale 0d0 (* 2 pi) (tran:trans-param-ϕ scene) 1d-1))
+           (ϕ-scale (scale (- pi) (+ pi) (tran:trans-param-ϕ scene) 1d-1))
            (ψ-scale (scale (- (/ pi 2)) (+ (/ pi 2)) (tran:trans-param-ψ scene) 1d-1))
            (d-scale (scale -1f0 1f0 (tran:trans-param-d scene) 1f-2))
            ;; Planar space

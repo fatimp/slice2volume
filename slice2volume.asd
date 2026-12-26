@@ -18,6 +18,7 @@
                  :cl-fftw
                  :approx
                  :slice2volume/loaders
+                 :slice2volume/grid
                  :slice2volume/transforms
                  :slice2volume/viewport
                  :slice2volume/downsample
